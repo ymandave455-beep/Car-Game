@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Turbo Racer - Boss Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #111;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            color: white;
+        }
+        #gameContainer {
+            position: relative;
+            width: 400px;
+            max-width: 100vw;
+            height: 100vh;
+            max-height: 750px;
+            background: #222;
+            box-shadow: 0 0 40px rgba(0, 255, 200, 0.25);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 5;
+        }
+        .hud-box {
+            background: rgba(0, 0, 0, 0.65);
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid rgba(0, 255, 204, 0.4);
+            font-size: 14px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+        #nitroBarContainer {
+            position: absolute;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 14px;
+            background: rgba(0,0,0,0.7);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 5;
+        }
+        #nitroBar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff512f, #f09819, #00f2fe);
+            transition: width 0.05s linear;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.82);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 10;
+        }
+        .overlay h1 {
+            font-size: 38px;
+            margin-bottom: 10px;
+            color: #00ffcc;
+            text-transform: uppercase;
+            text-shadow: 0 0 15px rgba(0, 255, 204, 0.7);
+        }
+        .overlay p {
+            color: #ccc;
+            margin-bottom: 20px;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+        .btn {
+            padding: 14px 36px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #111;
+            background: #00ffcc;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.5);
+            transition: transform 0.15s, background 0.15s;
+        }
+        .btn:hover {
+            transform: scale(1.06);
+            background: #33ffd6;
+        }
+        #mobileControls {
+            position: absolute;
+            bottom: 45px;
+            left: 0;
+            right: 0;
+            display: none;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 6;
+        }
+        .ctrl-btn {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        @media (pointer: coarse) {
+            #mobileControls { display: flex; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="hud">
+        <div class="hud-box">SCORE: <span id="scoreVal">0</span></div>
+        <div class="hud-box">SPEED: <span id="speedVal">60</span> km/h</div>
+        <div class="hud-box">BEST: <span id="bestVal">0</span></div>
+    </div>
+
+    <div id="nitroBarContainer">
+        <div id="nitroBar"></div>
+    </div>
+
+    <div id="mobileControls">
+        <div class="ctrl-btn" id="leftBtn">◀</div>
+        <div class="ctrl-btn" id="nitroBtn" style="font-size:14px; border-color:#ff9800;">⚡</div>
+        <div class="ctrl-btn" id="rightBtn">▶</div>
+    </div>
+
+    <div id="startScreen" class="overlay">
+        <h1>Turbo Racer</h1>
+        <p>
+            <b>Controls:</b> Arrow Keys ya WASD se gaadi chalao.<br>
+            <b>Space / Shift</b> dabake <b>NITRO BOOST</b> lagao!
+        </p>
+        <button class="btn" id="startBtn">START RACE</button>
+    </div>
+
+    <div id="gameOverScreen" class="overlay" style="display: none;">
+        <h1 style="color: #ff4757; text-shadow: 0 0 15px rgba(255,71,87,0.7);">CRASHED!</h1>
+        <p>Final Score: <b id="finalScore" style="color:#fff;">0</b><br>High Score: <b id="finalBest" style="color:#00ffcc;">0</b></p>
+        <button class="btn" id="restartBtn">PLAY AGAIN</button>
+    </div>
+
+    <canvas id="gameCanvas" width="400" height="750"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const scoreVal = document.getElementById('scoreVal');
+    const speedVal = document.getElementById('speedVal');
+    const bestVal = document.getElementById('bestVal');
+    const nitroBar = document.getElementById('nitroBar');
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScore = document.getElementById('finalScore');
+    const finalBest = document.getElementById('finalBest');
+
+    let highScore = localStorage.getItem('turboRacerBest') || 0;
+    bestVal.innerText = highScore;
+
+    // Game State
+    let gameRunning = false;
+    let score = 0;
+    let baseSpeed = 6;
+    let speed = baseSpeed;
+    let roadOffset = 0;
+    let nitro = 100;
+    let isNitroActive = false;
+    let frameCount = 0;
+
+    // Road Layout
+    const roadX = 40;
+    const roadWidth = 320;
+    const lanes = [68, 148, 228, 308]; // 4 lanes X centers
+
+    // Player Car
+    const player = {
+        x: canvas.width / 2 - 22,
+        y: canvas.height - 140,
+        w: 44,
+        h: 82,
+        vx: 0,
+        speedX: 6.5,
+        color: '#00ffcc'
+    };
+
+    // Enemies & Particles
+    let enemies = [];
+    let particles = [];
+    const enemyColors = ['#ff4757', '#ffa502', '#3742fa', '#2ed573', '#eccc68', '#ff6b81'];
+
+    // Input Tracking
+    const keys = {};
+    window.addEventListener('keydown', e => {
+        keys[e.key.toLowerCase()] = true;
+        if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) {
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    // Mobile Controls
+    const bindBtn = (id, key) => {
+        const el = document.getElementById(id);
+        el.addEventListener('touchstart', e => { e.preventDefault(); keys[key] = true; });
+        el.addEventListener('touchend', e => { e.preventDefault(); keys[key] = false; });
+    };
+    bindBtn('leftBtn', 'arrowleft');
+    bindBtn('rightBtn', 'arrowright');
+    bindBtn('nitroBtn', ' ');
+
+    function resetGame() {
+        score = 0;
+        baseSpeed = 6;
+        speed = baseSpeed;
+        nitro = 100;
+        enemies = [];
+        particles = [];
+        player.x = canvas.width / 2 - player.w / 2;
+        player.y = canvas.height - 140;
+        gameRunning = true;
+        startScreen.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        requestAnimationFrame(gameLoop);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', resetGame);
+    document.getElementById('restartBtn').addEventListener('click', resetGame);
+
+    function drawCar(x, y, w, h, color, isPlayer = false) {
+        ctx.save();
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.roundRect(x + 4, y + 6, w, h, 8);
+        ctx.fill();
+
+        // Car Body
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 8);
+        ctx.fill();
+
+        // Racing Stripes for Player
+        if (isPlayer) {
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.fillRect(x + w/2 - 4, y, 8, h);
+        }
+
+        // Windshield
+        ctx.fillStyle = '#1e272e';
+        ctx.beginPath();
+        ctx.roundRect(x + 5, y + (isPlayer ? 16 : h - 32), w - 10, 16, 4);
+        ctx.fill();
+
+        // Rear Window
+        ctx.fillStyle = '#1e272e';
+        ctx.beginPath();
+        ctx.roundRect(x + 7, y + (isPlayer ? h - 22 : 12), w - 14, 10, 3);
+        ctx.fill();
+
+        // Headlights / Taillights
+        if (isPlayer) {
+            ctx.fillStyle = '#fff9c4';
+            ctx.fillRect(x + 5, y, 9, 4);
+            ctx.fillRect(x + w - 14, y, 9, 4);
+            // Headlight beam
+            const grad = ctx.createLinearGradient(0, y, 0, y - 90);
+            grad.addColorStop(0, 'rgba(255, 255, 200, 0.25)');
+            grad.addColorStop(1, 'rgba(255, 255, 200, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(x - 5, y - 90, w + 10, 90);
+        } else {
+            ctx.fillStyle = '#ff3f34';
+            ctx.fillRect(x + 5, y + h - 4, 9, 4);
+            ctx.fillRect(x + w - 14, y + h - 4, 9, 4);
+        }
+
+        ctx.restore();
+    }
+
+    function spawnEnemy() {
+        const laneX = lanes[Math.floor(Math.random() * lanes.length)];
+        const isTruck = Math.random() < 0.22;
+        const w = isTruck ? 48 : 42;
+        const h = isTruck ? 115 : 78;
+        const x = laneX - w / 2;
+
+        // Avoid overlapping right at spawn
+        if (enemies.some(e => Math.abs(e.x - x) < 40 && e.y < 180)) return;
+
+        enemies.push({
+            x,
+            y: -h - 20,
+            w,
+            h,
+            speedOffset: Math.random() * 2 + 1.5,
+            color: enemyColors[Math.floor(Math.random() * enemyColors.length)]
+        });
+    }
+
+    function spawnParticles(x, y, color, count = 4) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 16,
+                y,
+                vx: (Math.random() - 0.5) * 2,
+                vy: Math.random() * 3 + 2,
+                life: 1,
+                size: Math.random() * 5 + 3,
+                color
+            });
+        }
+    }
+
+    function checkCollision(a, b) {
+        const pad = 5; // Fair hitbox padding
+        return (
+            a.x + pad < b.x + b.w - pad &&
+            a.x + a.w - pad > b.x + pad &&
+            a.y + pad < b.y + b.h - pad &&
+            a.y + a.h - pad > b.y + pad
+        );
+    }
+
+    function drawRoad() {
+        // Grass Sides
+        ctx.fillStyle = '#1b4332';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Asphalt
+        ctx.fillStyle = '#2d3436';
+        ctx.fillRect(roadX, 0, roadWidth, canvas.height);
+
+        // Curbs (Red/White stripes)
+        const stripeH = 40;
+        const offset = roadOffset % (stripeH * 2);
+        for (let y = offset - stripeH * 2; y < canvas.height; y += stripeH) {
+            const isRed = Math.floor((y - offset) / stripeH) % 2 === 0;
+            ctx.fillStyle = isRed ? '#d63031' : '#f5f6fa';
+            ctx.fillRect(roadX - 8, y, 8, stripeH);
+            ctx.fillRect(roadX + roadWidth, y, 8, stripeH);
+        }
+
+        // Lane Dividers
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        const dashH = 38;
+        const gapH = 38;
+        const laneOffset = roadOffset % (dashH + gapH);
+        for (let i = 1; i <= 3; i++) {
+            const lx = roadX + (roadWidth / 4) * i - 2;
+            for (let y = laneOffset - (dashH + gapH); y < canvas.height; y += dashH + gapH) {
+                ctx.fillRect(lx, y, 4, dashH);
+            }
+        }
+    }
+
+    function gameLoop() {
+        if (!gameRunning) return;
+        frameCount++;
+
+        // Handle Nitro
+        const wantNitro = keys[' '] || keys['shift'];
+        if (wantNitro && nitro > 0) {
+            isNitroActive = true;
+            nitro = Math.max(0, nitro - 0.9);
+            speed = baseSpeed * 1.85;
+            spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f2fe', 3);
+            spawnParticles(player.x + player.w / 2, player.y + player.h, '#ff9f43', 2);
+        } else {
+            isNitroActive = false;
+            nitro = Math.min(100, nitro + 0.22);
+            speed = baseSpeed;
+        }
+
+        // Player Movement
+        if (keys['arrowleft'] || keys['a']) player.x -= player.speedX;
+        if (keys['arrowright'] || keys['d']) player.x += player.speedX;
+        if (keys['arrowup'] || keys['w']) player.y = Math.max(100, player.y - 4);
+        if (keys['arrowdown'] || keys['s']) player.y = Math.min(canvas.height - player.h - 20, player.y + 5);
+
+        // Clamp to Road
+        if (player.x < roadX + 4) player.x = roadX + 4;
+        if (player.x + player.w > roadX + roadWidth - 4) player.x = roadX + roadWidth - player.w - 4;
+
+        // Progressive Difficulty & Score
+        roadOffset += speed;
+        score += isNitroActive ? 2 : 1;
+        baseSpeed = Math.min(16, 6 + Math.floor(score / 400) * 0.8);
+
+        // Spawn Traffic
+        const spawnRate = Math.max(26, Math.floor(65 - baseSpeed * 2.5));
+        if (frameCount % spawnRate === 0) spawnEnemy();
+
+        // Screen Shake during Nitro
+        ctx.save();
+        if (isNitroActive) {
+            ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+        }
+
+        drawRoad();
+
+        // Update & Draw Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.05;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+                continue;
+            }
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Update & Draw Enemies
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            e.y += speed - e.speedOffset;
+            drawCar(e.x, e.y, e.w, e.h, e.color, false);
+
+            if (checkCollision(player, e)) {
+                gameOver();
+                ctx.restore();
+                return;
+            }
+
+            if (e.y > canvas.height + 50) enemies.splice(i, 1);
+        }
+
+        drawCar(player.x, player.y, player.w, player.h, player.color, true);
+        ctx.restore();
+
+        // Update HUD
+        scoreVal.innerText = Math.floor(score / 5);
+        speedVal.innerText = Math.round(speed * 18);
+        nitroBar.style.width = nitro + '%';
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        const currentScore = Math.floor(score / 5);
+        if (currentScore > highScore) {
+            highScore = currentScore;
+            localStorage.setItem('turboRacerBest', highScore);
+            bestVal.innerText = highScore;
+        }
+        finalScore.innerText = currentScore;
+        finalBest.innerText = highScore;
+        gameOverScreen.style.display = 'flex';
+    }
+
+    // Initial background draw
+    drawRoad();
+    drawCar(player.x, player.y, player.w, player.h, player.color, true);
+</script>
+</body>
+</html>
